@@ -199,21 +199,45 @@
     e.preventDefault();
     if (!validate()) return;
 
-    // Simulate send (replace with mailto or actual backend)
+    // 1. Cambiamos el botón a estado de "Enviando..."
     const btn = form.querySelector('.btn-submit');
     btn.disabled = true;
-    btn.innerHTML = '<span class="material-icons" style="animation:spin .8s linear infinite">autorenew</span> Enviando…';
+    btn.innerHTML = '<span class="material-icons" style="animation:spin .8s linear infinite">autorenew</span> Enviando...';
 
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.innerHTML = '<span class="material-icons">send</span> Enviar mensaje';
-      formMsg.textContent = '✓ Mensaje enviado. ¡Gracias por contactarme!';
-      formMsg.className = 'form-msg success';
-      form.reset();
+    const formData = new FormData(form);
+    formData.set('_replyto', fields.email.el.value.trim());
+    const payload = Object.fromEntries(formData.entries());
+    const ajaxEndpoint = form.action.replace('https://formsubmit.co/', 'https://formsubmit.co/ajax/');
 
-      // You can replace the setTimeout above with a real fetch to a backend,
-      // Formspree, EmailJS, etc.
-    }, 1400);
+    fetch(ajaxEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || data.success === false || data.success === 'false') {
+          throw new Error(data.message || 'No se pudo enviar el mensaje.');
+        }
+        return data;
+      })
+      .then(() => {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="material-icons">send</span> Enviar mensaje';
+        formMsg.textContent = '¡Mensaje enviado! Recibiré tus datos de contacto en mi correo.';
+        formMsg.className = 'form-msg success';
+        form.reset();
+      })
+      .catch(error => {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="material-icons">send</span> Enviar mensaje';
+        formMsg.textContent = 'No se pudo enviar el mensaje. Revisa la conexión e inténtalo nuevamente.';
+        formMsg.className = 'form-msg';
+        console.error('Error al enviar el formulario:', error);
+      });
   });
 
   // Clear error on input
@@ -244,5 +268,44 @@
       const top = target.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo({ top, behavior: 'smooth' });
     });
+  });
+})();
+
+/* ── SCROLL PROGRESS AND CARD REVEAL ── */
+(function () {
+  document.documentElement.classList.add('js-enabled');
+  const progress = document.getElementById('scrollProgress');
+  let ticking = false;
+  const updateProgress = () => {
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = scrollable > 0 ? window.scrollY / scrollable : 0;
+    if (progress) progress.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
+    ticking = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      window.requestAnimationFrame(updateProgress);
+      ticking = true;
+    }
+  }, { passive: true });
+  updateProgress();
+
+  const targets = document.querySelectorAll('.credential-card, .course-card, .project-card, .contact-item');
+  if (!('IntersectionObserver' in window)) {
+    targets.forEach(target => target.classList.add('is-visible'));
+    return;
+  }
+  const observer = new IntersectionObserver((entries, currentObserver) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        currentObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12 });
+  targets.forEach((target, index) => {
+    target.classList.add('reveal-on-scroll');
+    target.style.transitionDelay = `${(index % 4) * 70}ms`;
+    observer.observe(target);
   });
 })();
